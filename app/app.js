@@ -640,7 +640,7 @@
           <div class="field"><label>انصراف تلقائي بعد نهاية الدوام بـ (ساعة)</label><input type="number" min="1" max="12" id="sAuto" value="${s.autoCloseHours}"></div>
         </div>
         <label class="switch" style="margin-top:12px"><input type="checkbox" id="sAO" ${s.autoOut !== false ? 'checked' : ''}> انصراف تلقائي إذا نسي البصمة (بعد مدة الإغلاق أعلاه) + إبلاغ الإدارة</label>
-        <label class="switch" style="margin-top:12px"><input type="checkbox" id="sInR" ${s.inReminder !== false ? 'checked' : ''}> تذكير الحضور (إشعار ببداية الدوام + تنبيه كبير إذا انتهى وقت السماح وما سجّل)</label>
+        <label class="switch" style="margin-top:12px"><input type="checkbox" id="sInR" ${s.inReminder !== false ? 'checked' : ''}> تذكير الحضور (إشعار قبل الدوام بـ 10 دقائق + تنبيه كبير ببداية الدوام + تنبيه ثاني إذا انتهى وقت السماح وما سجّل)</label>
         <label class="switch" style="margin-top:8px"><input type="checkbox" id="sPre" ${s.preReminder ? 'checked' : ''}> تنبيه صغير قبل نهاية الدوام بـ 10 دقائق</label>
         <label class="switch" style="margin-top:8px"><input type="checkbox" id="sBig" ${s.bigReminder ? 'checked' : ''}> تنبيه كبير عند نهاية الدوام (يتكرر كل 10 دقائق لمدة ساعة)</label></div>
 
@@ -877,8 +877,14 @@
       const k = e.id + sd, b = r.b;
       // تذكير الحضور: بداية الدوام + بعد انتهاء وقت السماح
       if (!r.inP && !r.off && !r.adj.leave && s.inReminder !== false && !['na'].includes(r.status)) {
-        if (t >= b.start && t < b.start + 5 * MIN && !shown[k + 'in0']) { shown[k + 'in0'] = 1; api.notify('بصمة IBRA', `بدأ دوام ${e.name} — يرجى تسجيل الحضور`); }
         const g = b.start + s.graceIn * MIN;
+        // قبل الدوام بـ 10 دقائق: إشعار صغير
+        if (t >= b.start - 10 * MIN && t < b.start && !shown[k + 'inpre']) { shown[k + 'inpre'] = 1; api.notify('بصمة IBRA', `باقي ${L.durText(Math.ceil((b.start - t) / MIN))} على بداية دوام ${e.name}`); }
+        // بداية الدوام (أو أول ما يشتغل البرنامج خلال وقت السماح): تنبيه كبير
+        if (t >= b.start && t < g && !shown[k + 'in0']) {
+          shown[k + 'in0'] = 1;
+          api.showAlert({ kind: 'in', title: 'بدأ وقت الدوام', name: e.name, empId: e.id, msg: `بدأ دوام ${e.name} الساعة ${L.timeText(b.start)} — يرجى تسجيل الحضور (السماح لحد ${L.timeText(g)})`, photo: e.photo || null, repeat: 0 });
+        }
         if (t >= g && t < g + 30 * MIN && !shown[k + 'in1']) {
           shown[k + 'in1'] = 1;
           api.showAlert({ kind: 'in', title: 'لم يتم تسجيل الحضور', name: e.name, empId: e.id, msg: `دوام ${e.name} بدأ الساعة ${L.timeText(b.start)} وانتهى وقت السماح — أي تسجيل الآن يُحسب تأخير`, photo: e.photo || null, repeat: 0 });
@@ -886,7 +892,7 @@
       }
       if (!r.inP || r.outP || r.adj.manualOut) continue;
       if (s.preReminder && t >= b.end - 10 * MIN && t < b.end && !shown[k + 'pre']) {
-        shown[k + 'pre'] = 1; api.notify('بصمة IBRA', `باقي 10 دقائق على نهاية دوام ${e.name}`);
+        shown[k + 'pre'] = 1; api.notify('بصمة IBRA', `باقي ${L.durText(Math.ceil((b.end - t) / MIN))} على نهاية دوام ${e.name}`);
       }
       if (s.bigReminder && t >= b.end && t < b.end + 60 * MIN) {
         const n = Math.floor((t - b.end) / (10 * MIN));

@@ -132,14 +132,28 @@ ipcMain.handle('alert:show', (e, opts) => { showAlert(opts); return true; });
 ipcMain.handle('alert:close', (e) => { const w = BrowserWindow.fromWebContents(e.sender); if (w) w.close(); return true; });
 ipcMain.handle('alert:action', (e, action) => {
   const w = BrowserWindow.fromWebContents(e.sender); if (w) w.close();
+  if (action === 'open') { showMain('punch'); return true; }
   if (action && action.startsWith('punch-out:')) { showMain(); win.webContents.send('quick-punch', { type: 'out', empId: action.slice(10) }); }
   if (action && action.startsWith('punch-in:')) { showMain(); win.webContents.send('quick-punch', { type: 'in', empId: action.slice(9) }); }
   return true;
 });
-ipcMain.handle('notify', (e, title, body) => {
-  if (Notification.isSupported()) { const n = new Notification({ title, body, icon: ICON }); n.on('click', () => showMain('punch')); n.show(); }
-  return true;
-});
+// إشعار صغير بزاوية الشاشة جنب الساعة — نافذة من البرنامج نفسه (أضمن من إشعارات ويندوز)
+const toastWins = [];
+function showToast(title, body) {
+  const wa = screen.getPrimaryDisplay().workArea, W = 380, H = 96, gap = 10;
+  const idx = toastWins.length;
+  const t = new BrowserWindow({
+    width: W, height: H, x: wa.x + wa.width - W - 16, y: wa.y + wa.height - (H + gap) * (idx + 1) - 6,
+    frame: false, resizable: false, alwaysOnTop: true, skipTaskbar: true, show: false, focusable: false, transparent: true,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true }
+  });
+  t.setAlwaysOnTop(true, 'screen-saver');
+  t.loadURL('app://ibra/toast.html?d=' + encodeURIComponent(Buffer.from(JSON.stringify({ title, body })).toString('base64')));
+  t.once('ready-to-show', () => t.showInactive());
+  toastWins.push(t);
+  t.on('closed', () => { const i = toastWins.indexOf(t); if (i >= 0) toastWins.splice(i, 1); });
+}
+ipcMain.handle('notify', (e, title, body) => { showToast(title, body); return true; });
 ipcMain.handle('app:quit', () => { quitting = true; app.quit(); return true; });
 ipcMain.handle('app:hide', () => { if (win) win.hide(); return true; });
 ipcMain.handle('app:info', () => ({ version: app.getVersion(), dataDir: DATA_DIR(), autostart: app.getLoginItemSettings({ args: ['--hidden'] }).openAtLogin }));
