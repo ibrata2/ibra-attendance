@@ -242,6 +242,7 @@
       await api.savePhoto(p.id, res.photo);
       p.thumb = await makeThumb(res.photo);
       put('punches', p);
+      api.closeAlertsFor(emp.id);
 
       // الرسائل بعد التسجيل
       if (type === 'in') {
@@ -640,7 +641,7 @@
           <div class="field"><label>انصراف تلقائي بعد نهاية الدوام بـ (ساعة)</label><input type="number" min="1" max="12" id="sAuto" value="${s.autoCloseHours}"></div>
         </div>
         <label class="switch" style="margin-top:12px"><input type="checkbox" id="sAO" ${s.autoOut !== false ? 'checked' : ''}> انصراف تلقائي إذا نسي البصمة (بعد مدة الإغلاق أعلاه) + إبلاغ الإدارة</label>
-        <label class="switch" style="margin-top:12px"><input type="checkbox" id="sInR" ${s.inReminder !== false ? 'checked' : ''}> تذكير الحضور (إشعار قبل الدوام بـ 10 دقائق + تنبيه كبير ببداية الدوام + تنبيه ثاني إذا انتهى وقت السماح وما سجّل)</label>
+        <label class="switch" style="margin-top:12px"><input type="checkbox" id="sInR" ${s.inReminder !== false ? 'checked' : ''}> تذكير الحضور (إشعار قبل الدوام بـ 10 دقائق + تنبيه كبير ببداية الدوام يتكرر كل 10 دقائق خلال وقت السماح + تنبيه إذا انتهى السماح وما سجّل)</label>
         <label class="switch" style="margin-top:8px"><input type="checkbox" id="sPre" ${s.preReminder ? 'checked' : ''}> تنبيه صغير قبل نهاية الدوام بـ 10 دقائق</label>
         <label class="switch" style="margin-top:8px"><input type="checkbox" id="sBig" ${s.bigReminder ? 'checked' : ''}> تنبيه كبير عند نهاية الدوام (يتكرر كل 10 دقائق لمدة ساعة)</label></div>
 
@@ -881,9 +882,16 @@
         // قبل الدوام بـ 10 دقائق: إشعار صغير
         if (t >= b.start - 10 * MIN && t < b.start && !shown[k + 'inpre']) { shown[k + 'inpre'] = 1; api.notify('بصمة IBRA', `باقي ${L.durText(Math.ceil((b.start - t) / MIN))} على بداية دوام ${e.name}`); }
         // بداية الدوام (أو أول ما يشتغل البرنامج خلال وقت السماح): تنبيه كبير
-        if (t >= b.start && t < g && !shown[k + 'in0']) {
-          shown[k + 'in0'] = 1;
-          api.showAlert({ kind: 'in', title: 'بدأ وقت الدوام', name: e.name, empId: e.id, msg: `بدأ دوام ${e.name} الساعة ${L.timeText(b.start)} — يرجى تسجيل الحضور (السماح لحد ${L.timeText(g)})`, photo: e.photo || null, repeat: 0 });
+        // خلال وقت السماح: تنبيه كبير ببداية الدوام ويتكرر كل 10 دقائق لين يبصم
+        if (t >= b.start && t < g) {
+          const n = Math.floor((t - b.start) / (10 * MIN));
+          if (!shown[k + 'in0_' + n]) {
+            shown[k + 'in0_' + n] = 1;
+            const left = Math.ceil((g - t) / MIN);
+            api.showAlert({ kind: 'in', title: n === 0 ? 'بدأ وقت الدوام' : 'تذكير — لم تسجّل الحضور بعد', name: e.name, empId: e.id,
+              msg: `${n === 0 ? `بدأ دوام ${e.name} الساعة ${L.timeText(b.start)}` : `${e.name} ما سجّل حضور لحد الآن`} — باقي ${L.durText(left)} على نهاية السماح`,
+              photo: e.photo || null, repeat: n });
+          }
         }
         if (t >= g && t < g + 30 * MIN && !shown[k + 'in1']) {
           shown[k + 'in1'] = 1;

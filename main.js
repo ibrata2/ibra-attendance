@@ -92,7 +92,9 @@ function createTray() {
 }
 
 // ---------- نافذة التنبيه الكبيرة ----------
+function closeAlertsFor(empId) { for (const w of [...alertWins]) if (w._emp === empId && !w.isDestroyed()) w.close(); }
 function showAlert(opts) {
+  if (opts.empId) closeAlertsFor(opts.empId);   // التنبيه الجديد يحل محل القديم لنفس الموظف
   const { width, height } = screen.getPrimaryDisplay().workAreaSize;
   const w = Math.min(760, width - 40), h = 430;
   const a = new BrowserWindow({
@@ -104,6 +106,7 @@ function showAlert(opts) {
   a.setAlwaysOnTop(true, 'screen-saver');
   a.loadURL('app://ibra/alert.html?d=' + encodeURIComponent(Buffer.from(JSON.stringify(opts)).toString('base64')));
   a.once('ready-to-show', () => { a.show(); a.focus(); a.flashFrame(true); });
+  a._emp = opts.empId;
   alertWins.add(a);
   a.on('closed', () => alertWins.delete(a));
 }
@@ -129,6 +132,7 @@ ipcMain.handle('photo:delete', (e, id) => {
 });
 ipcMain.handle('hash', (e, text) => crypto.createHash('sha256').update('ibra-att::' + text).digest('hex'));
 ipcMain.handle('alert:show', (e, opts) => { showAlert(opts); return true; });
+ipcMain.handle('alert:closeFor', (e, empId) => { closeAlertsFor(empId); return true; });
 ipcMain.handle('alert:close', (e) => { const w = BrowserWindow.fromWebContents(e.sender); if (w) w.close(); return true; });
 ipcMain.handle('alert:action', (e, action) => {
   const w = BrowserWindow.fromWebContents(e.sender); if (w) w.close();

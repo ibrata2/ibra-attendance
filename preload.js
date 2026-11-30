@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('api', {
   hash: (t) => inv('hash', t),
   showAlert: (o) => inv('alert:show', o),
   closeAlert: () => inv('alert:close'),
+  closeAlertsFor: (id) => inv('alert:closeFor', id),
   alertAction: (a) => inv('alert:action', a),
   notify: (t, b) => inv('notify', t, b),
   quit: () => inv('app:quit'),
