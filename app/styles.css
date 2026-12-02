@@ -161,3 +161,7 @@ code.sql{display:block;white-space:pre;direction:ltr;text-align:left;background:
 .qrbox{background:#fff;border-radius:16px;padding:12px;text-align:center;width:244px}
 .qrbox img{width:220px;height:220px;display:block}
 .qrbox small{color:#333;font-size:12px}
+.snd{background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:8px}
+.snd small{color:var(--muted);font-size:12.5px}
+.snd-name{font-size:14px;color:var(--gold2);min-height:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+input[type=range]{accent-color:var(--gold);padding:0!important;border:0!important;background:transparent!important}

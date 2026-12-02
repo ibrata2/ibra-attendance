@@ -645,6 +645,19 @@
         <label class="switch" style="margin-top:8px"><input type="checkbox" id="sPre" ${s.preReminder ? 'checked' : ''}> تنبيه صغير قبل نهاية الدوام بـ 10 دقائق</label>
         <label class="switch" style="margin-top:8px"><input type="checkbox" id="sBig" ${s.bigReminder ? 'checked' : ''}> تنبيه كبير عند نهاية الدوام (يتكرر كل 10 دقائق لمدة ساعة)</label></div>
 
+        <div class="card" style="grid-column:1/-1"><h3>🔔 أصوات التنبيه (لهذي الحاسبة)</h3>
+          <p style="color:var(--muted);margin-top:0">تكدر تختار أي صوت من حاسبتك (mp3 أو wav أو m4a…) بدل الصوت الافتراضي.</p>
+          <div class="grid g2">
+            <div class="snd"><b>🔔 التنبيه الكبير</b><small>بداية الدوام، التأخير، نهاية الدوام — يتكرر لحد ما ينسد (أقصى شي دقيقة)</small>
+              <div class="snd-name" id="sndN_alert">—</div>
+              <div class="row"><button class="btn sm" data-sp="alert">🎵 اختيار صوت</button><button class="btn ghost sm" data-st="alert">▶ تجربة</button><button class="btn ghost sm" data-sr="alert">↺ الافتراضي</button></div></div>
+            <div class="snd"><b>💬 الإشعار الصغير</b><small>جنب الساعة — قبل الدوام وقبل نهاية الدوام بـ 10 دقائق</small>
+              <div class="snd-name" id="sndN_toast">—</div>
+              <div class="row"><button class="btn sm" data-sp="toast">🎵 اختيار صوت</button><button class="btn ghost sm" data-st="toast">▶ تجربة</button><button class="btn ghost sm" data-sr="toast">↺ الافتراضي</button></div></div>
+          </div>
+          <div class="field" style="margin-top:12px;max-width:360px"><label>مستوى الصوت <b id="sndVolT"></b></label><input type="range" id="sndVol" min="0" max="100" step="5"></div>
+        </div>
+
         <div class="card"><h3>بصمة الوجه</h3>
           <label class="switch"><input type="checkbox" id="sLive" ${s.liveness ? 'checked' : ''}> طلب رمشة العين (حماية إضافية من البصمة بصورة موبايل — يخلي البصمة أبطأ)</label>
           <div class="field" style="margin-top:12px"><label>دقة المطابقة</label><select id="sStrict">
@@ -718,6 +731,30 @@
       audit('تعديل الإعدادات', `تأخير ${rec.dedLate} • غياب ${rec.dedAbsence} • مبكر ${rec.dedEarly} • نسيان ${rec.dedForgot} • سماح ${rec.graceIn}/${rec.graceOut}`);
       toast('تم حفظ الإعدادات');
     };
+    // أصوات التنبيه
+    let player = null;
+    const stopPlay = () => { if (player) { player.pause(); player = null; } };
+    const loadSounds = async () => {
+      const si = await api.soundInfo();
+      for (const k of ['alert', 'toast']) { const el = $('sndN_' + k); if (el) el.innerHTML = si[k].name ? '🎵 ' + esc(si[k].name) : '<span style="color:var(--muted)">الصوت الافتراضي</span>'; }
+      $('sndVol').value = Math.round(si.volume * 100); $('sndVolT').textContent = $('sndVol').value + '%';
+      return si;
+    };
+    loadSounds();
+    $('setView').querySelectorAll('[data-sp]').forEach(b => b.onclick = async () => {
+      if (!(await ensureAdmin())) return;
+      const r = await api.soundPick(b.dataset.sp); if (!r) return;
+      if (r.error) return popup({ icon: '❌', title: 'ما انحفظ الصوت', text: esc(r.error), kind: 'bad' });
+      await loadSounds(); toast('✅ تم تغيير الصوت'); audit('تغيير صوت التنبيه', (b.dataset.sp === 'alert' ? 'التنبيه الكبير: ' : 'الإشعار الصغير: ') + r.name);
+    });
+    $('setView').querySelectorAll('[data-sr]').forEach(b => b.onclick = async () => { stopPlay(); await api.soundReset(b.dataset.sr); await loadSounds(); toast('رجع الصوت الافتراضي'); });
+    $('setView').querySelectorAll('[data-st]').forEach(b => b.onclick = async () => {
+      stopPlay(); const si = await api.soundInfo(), k = b.dataset.st;
+      if (si[k].url) { player = new Audio(si[k].url); player.volume = si.volume; player.play().catch(() => toast('❌ ما يكدر يشغّل هذا الملف — جرب ملف mp3')); setTimeout(stopPlay, 8000); }
+      else beep(k === 'alert' ? 'warn' : 'ok');
+    });
+    $('sndVol').oninput = () => { $('sndVolT').textContent = $('sndVol').value + '%'; if (player) player.volume = $('sndVol').value / 100; };
+    $('sndVol').onchange = () => api.soundVolume($('sndVol').value / 100);
     q('sPw').onclick = () => setPassword(false);
     q('sDir').onclick = () => api.openDataDir();
     q('cGen').onclick = () => { q('cWs').value = 'IBRA-' + Math.random().toString(36).slice(2, 6).toUpperCase() + '-' + Math.random().toString(36).slice(2, 6).toUpperCase(); };

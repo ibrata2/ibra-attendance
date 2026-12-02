@@ -20,5 +20,12 @@
       });
     } catch (e) {}
   }
-  chime(); let n = 0; const iv = setInterval(() => { if (++n >= 3) clearInterval(iv); chime(); }, 4000);
+  let played = false;
+  if (d.sound) {
+    try {
+      const au = new Audio(d.sound); au.volume = d.volume == null ? 1 : d.volume; au.loop = true;
+      au.play().then(() => { played = true; window.__snd = 'custom'; setTimeout(() => au.pause(), 60000); }).catch(() => fallback());
+    } catch (e) { fallback(); }
+  } else fallback();
+  function fallback() { if (played) return; played = true; chime(); let n = 0; const iv = setInterval(() => { if (++n >= 3) clearInterval(iv); chime(); }, 4000); }
 })();

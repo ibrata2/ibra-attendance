@@ -92,6 +92,32 @@ function createTray() {
 }
 
 // ---------- نافذة التنبيه الكبيرة ----------
+// ---------- أصوات التنبيه المخصصة ----------
+const SOUND_DIR = () => path.join(DATA_DIR(), 'sounds');
+const SOUND_KINDS = ['alert', 'toast'];
+function soundMeta() { try { return JSON.parse(fs.readFileSync(path.join(SOUND_DIR(), 'meta.json'), 'utf8')); } catch (e) { return {}; } }
+function soundFile(kind) {
+  if (!SOUND_KINDS.includes(kind)) return null;
+  try { const f = fs.readdirSync(SOUND_DIR()).find(n => n.startsWith(kind + '.') && n !== 'meta.json'); return f ? path.join(SOUND_DIR(), f) : null; } catch (e) { return null; }
+}
+function soundUrl(kind) { const f = soundFile(kind); return f ? 'app://ibra/usersound/' + kind + '?v=' + fs.statSync(f).mtimeMs : null; }
+ipcMain.handle('sound:info', () => { const m = soundMeta(); const o = {}; for (const k of SOUND_KINDS) o[k] = { name: soundFile(k) ? (m[k] || 'صوت مخصص') : null, url: soundUrl(k) }; o.volume = m.volume == null ? 1 : m.volume; return o; });
+ipcMain.handle('sound:pick', async (e, kind) => {
+  if (!SOUND_KINDS.includes(kind)) return null;
+  const res = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), { title: 'اختيار صوت التنبيه', properties: ['openFile'], filters: [{ name: 'ملفات الصوت', extensions: ['mp3', 'wav', 'ogg', 'm4a', 'aac', 'flac', 'opus', 'webm'] }] });
+  if (res.canceled || !res.filePaths[0]) return null;
+  const src = res.filePaths[0], ext = path.extname(src).toLowerCase() || '.mp3';
+  if (fs.statSync(src).size > 15 * 1048576) return { error: 'الملف كبير — اختار صوت أقل من 15 ميغا' };
+  fs.mkdirSync(SOUND_DIR(), { recursive: true });
+  const old = soundFile(kind); if (old) fs.unlinkSync(old);
+  fs.copyFileSync(src, path.join(SOUND_DIR(), kind + ext));
+  const m = soundMeta(); m[kind] = path.basename(src); fs.writeFileSync(path.join(SOUND_DIR(), 'meta.json'), JSON.stringify(m));
+  return { name: m[kind], url: soundUrl(kind) };
+});
+ipcMain.handle('sound:reset', (e, kind) => { const f = soundFile(kind); if (f) fs.unlinkSync(f); const m = soundMeta(); delete m[kind]; try { fs.writeFileSync(path.join(SOUND_DIR(), 'meta.json'), JSON.stringify(m)); } catch (er) {} return true; });
+ipcMain.handle('sound:volume', (e, v) => { fs.mkdirSync(SOUND_DIR(), { recursive: true }); const m = soundMeta(); m.volume = Math.max(0, Math.min(1, Number(v))); fs.writeFileSync(path.join(SOUND_DIR(), 'meta.json'), JSON.stringify(m)); return true; });
+function soundOpts(kind) { const m = soundMeta(); return { sound: soundUrl(kind), volume: m.volume == null ? 1 : m.volume }; }
+
 function closeAlertsFor(empId) { for (const w of [...alertWins]) if (w._emp === empId && !w.isDestroyed()) w.close(); }
 function showAlert(opts) {
   if (opts.empId) closeAlertsFor(opts.empId);   // التنبيه الجديد يحل محل القديم لنفس الموظف
@@ -104,7 +130,7 @@ function showAlert(opts) {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true }
   });
   a.setAlwaysOnTop(true, 'screen-saver');
-  a.loadURL('app://ibra/alert.html?d=' + encodeURIComponent(Buffer.from(JSON.stringify(opts)).toString('base64')));
+  a.loadURL('app://ibra/alert.html?d=' + encodeURIComponent(Buffer.from(JSON.stringify(Object.assign({}, opts, soundOpts('alert')))).toString('base64')));
   a.once('ready-to-show', () => { a.show(); a.focus(); a.flashFrame(true); });
   a._emp = opts.empId;
   alertWins.add(a);
@@ -152,7 +178,7 @@ function showToast(title, body) {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true }
   });
   t.setAlwaysOnTop(true, 'screen-saver');
-  t.loadURL('app://ibra/toast.html?d=' + encodeURIComponent(Buffer.from(JSON.stringify({ title, body })).toString('base64')));
+  t.loadURL('app://ibra/toast.html?d=' + encodeURIComponent(Buffer.from(JSON.stringify(Object.assign({ title, body }, soundOpts('toast')))).toString('base64')));
   t.once('ready-to-show', () => t.showInactive());
   toastWins.push(t);
   t.on('closed', () => { const i = toastWins.indexOf(t); if (i >= 0) toastWins.splice(i, 1); });
@@ -293,6 +319,10 @@ app.whenReady().then(() => {
   protocol.handle('app', (req) => {
     const u = new URL(req.url);
     const rel = decodeURIComponent(u.pathname).replace(/^\/+/, '');
+    if (rel.startsWith('usersound/')) {
+      const f = soundFile(rel.slice(10));
+      return f ? net.fetch(pathToFileURL(f).toString()) : new Response('', { status: 404 });
+    }
     const full = path.normalize(path.join(__dirname, 'app', rel));
     if (!full.startsWith(path.join(__dirname, 'app'))) return new Response('forbidden', { status: 403 });
     return net.fetch(pathToFileURL(full).toString());
