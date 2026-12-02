@@ -918,7 +918,7 @@
     if (ok) installUpdate();
   }
   async function installUpdate() {
-    if (!(await ensureAdmin())) return;
+    // بدون كلمة مرور — أي مستخدم يكدر يثبت التحديث (التحديث ما يمس البيانات)
     await App.save();
     toast('⏳ جاري التثبيت… البرنامج يرجع يشتغل بعد ثواني');
     setTimeout(() => api.updInstall(), 600);
