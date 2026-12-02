@@ -621,6 +621,15 @@
   }
 
   // ================= الإعدادات =================
+  const SOUND_EVENTS = [
+    ['pre_in', 'قبل بداية الدوام', 'إشعار صغير قبل الدوام بـ 10 دقائق'],
+    ['start', 'بداية الدوام', 'تنبيه كبير بوقت بداية الدوام'],
+    ['grace', 'تذكير الحضور', 'كل 10 دقائق خلال وقت السماح إذا ما بصم'],
+    ['late', 'متأخر', 'تنبيه كبير إذا خلص وقت السماح وما بصم'],
+    ['pre_out', 'قبل نهاية الدوام', 'إشعار صغير قبل نهاية الدوام بـ 10 دقائق'],
+    ['end', 'نهاية الدوام', 'تنبيه كبير يتكرر كل 10 دقائق لين يبصم انصراف'],
+    ['auto', 'انصراف تلقائي', 'إشعار صغير إذا تسجّل انصراف تلقائي لموظف نسى']
+  ];
   async function renderSettings() {
     const s = S(), c = App.db.local.cloud || {}, info = await api.info();
     $('setView').innerHTML = `
@@ -646,15 +655,16 @@
         <label class="switch" style="margin-top:8px"><input type="checkbox" id="sBig" ${s.bigReminder ? 'checked' : ''}> تنبيه كبير عند نهاية الدوام (يتكرر كل 10 دقائق لمدة ساعة)</label></div>
 
         <div class="card" style="grid-column:1/-1"><h3>🔔 أصوات التنبيه (لهذي الحاسبة)</h3>
-          <p style="color:var(--muted);margin-top:0">تكدر تختار أي صوت من حاسبتك (mp3 أو wav أو m4a…) بدل الصوت الافتراضي.</p>
-          <div class="grid g2">
-            <div class="snd"><b>🔔 التنبيه الكبير</b><small>بداية الدوام، التأخير، نهاية الدوام — يتكرر لحد ما ينسد (أقصى شي دقيقة)</small>
-              <div class="snd-name" id="sndN_alert">—</div>
-              <div class="row"><button class="btn sm" data-sp="alert">🎵 اختيار صوت</button><button class="btn ghost sm" data-st="alert">▶ تجربة</button><button class="btn ghost sm" data-sr="alert">↺ الافتراضي</button></div></div>
-            <div class="snd"><b>💬 الإشعار الصغير</b><small>جنب الساعة — قبل الدوام وقبل نهاية الدوام بـ 10 دقائق</small>
-              <div class="snd-name" id="sndN_toast">—</div>
-              <div class="row"><button class="btn sm" data-sp="toast">🎵 اختيار صوت</button><button class="btn ghost sm" data-st="toast">▶ تجربة</button><button class="btn ghost sm" data-sr="toast">↺ الافتراضي</button></div></div>
+          <p style="color:var(--muted);margin-top:0">اختار لكل إشعار الصوت اللي يعجبك: من التسجيلات الجاهزة، أو من ملفات حاسبتك.</p>
+          <div class="snd-lib">
+            ${[1, 2, 3, 4].map(i => `<div class="snd-chip"><b>🎙️ تسجيل ${i}</b><button class="btn ghost sm" data-play="rec${i}">▶</button></div>`).join('')}
+            ${[1, 2].map(i => `<div class="snd-chip"><b>🎵 صوتك ${i}</b><small id="sndN_custom${i}">—</small><button class="btn ghost sm" data-play="custom${i}">▶</button><button class="btn sm" data-sp="${i === 1 ? 'alert' : 'toast'}">اختيار ملف</button><button class="btn ghost sm" data-sr="${i === 1 ? 'alert' : 'toast'}" title="حذف">✕</button></div>`).join('')}
           </div>
+          <table class="snd-map"><thead><tr><th>الإشعار</th><th>متى يطلع</th><th>الصوت</th><th></th></tr></thead><tbody>
+            ${SOUND_EVENTS.map(([ev, name, when]) => `<tr><td><b>${name}</b></td><td style="color:var(--muted);font-size:13px">${when}</td>
+              <td><select data-ev="${ev}"><option value="">الافتراضي (نغمة البرنامج)</option>${[1, 2, 3, 4].map(i => `<option value="rec${i}">🎙️ تسجيل ${i}</option>`).join('')}<option value="custom1">🎵 صوتك 1</option><option value="custom2">🎵 صوتك 2</option></select></td>
+              <td><button class="btn ghost sm" data-evplay="${ev}">▶</button></td></tr>`).join('')}
+          </tbody></table>
           <div class="field" style="margin-top:12px;max-width:360px"><label>مستوى الصوت <b id="sndVolT"></b></label><input type="range" id="sndVol" min="0" max="100" step="5"></div>
         </div>
 
@@ -734,25 +744,37 @@
     // أصوات التنبيه
     let player = null;
     const stopPlay = () => { if (player) { player.pause(); player = null; } };
+    const playChoice = async (c, kind) => {
+      stopPlay(); const si = await api.soundInfo();
+      const url = c ? await api.soundChoiceUrl(c) : null;
+      if (c && !url) return toast('ما اخترت ملف لهذا الصوت بعد');
+      if (!url) return beep(kind === 'toast' ? 'ok' : 'warn');
+      player = new Audio(url); player.volume = si.volume; player.play().catch(() => toast('❌ ما يكدر يشغّل هذا الملف — جرب ملف mp3')); setTimeout(stopPlay, 9000);
+    };
     const loadSounds = async () => {
       const si = await api.soundInfo();
-      for (const k of ['alert', 'toast']) { const el = $('sndN_' + k); if (el) el.innerHTML = si[k].name ? '🎵 ' + esc(si[k].name) : '<span style="color:var(--muted)">الصوت الافتراضي</span>'; }
+      $('sndN_custom1').textContent = si.alert.name || 'ما مختار';
+      $('sndN_custom2').textContent = si.toast.name || 'ما مختار';
+      $('setView').querySelectorAll('[data-ev]').forEach(sel => { sel.value = si.events[sel.dataset.ev] || ''; });
       $('sndVol').value = Math.round(si.volume * 100); $('sndVolT').textContent = $('sndVol').value + '%';
       return si;
     };
     loadSounds();
+    $('setView').querySelectorAll('[data-play]').forEach(b => b.onclick = () => playChoice(b.dataset.play));
+    $('setView').querySelectorAll('[data-evplay]').forEach(b => b.onclick = () => { const sel = $('setView').querySelector(`[data-ev="${b.dataset.evplay}"]`); playChoice(sel.value, ['pre_in', 'pre_out', 'auto'].includes(b.dataset.evplay) ? 'toast' : 'alert'); });
+    $('setView').querySelectorAll('[data-ev]').forEach(sel => sel.onchange = async () => {
+      await api.soundSetEvent(sel.dataset.ev, sel.value);
+      const nm = (SOUND_EVENTS.find(x => x[0] === sel.dataset.ev) || [])[1];
+      toast(`✅ ${nm}: ${sel.options[sel.selectedIndex].text}`);
+      if (sel.value) playChoice(sel.value);
+    });
     $('setView').querySelectorAll('[data-sp]').forEach(b => b.onclick = async () => {
       if (!(await ensureAdmin())) return;
       const r = await api.soundPick(b.dataset.sp); if (!r) return;
       if (r.error) return popup({ icon: '❌', title: 'ما انحفظ الصوت', text: esc(r.error), kind: 'bad' });
-      await loadSounds(); toast('✅ تم تغيير الصوت'); audit('تغيير صوت التنبيه', (b.dataset.sp === 'alert' ? 'التنبيه الكبير: ' : 'الإشعار الصغير: ') + r.name);
+      await loadSounds(); toast('✅ تم حفظ الصوت — اختاره من الجدول لأي إشعار تريده'); audit('إضافة صوت تنبيه', r.name);
     });
-    $('setView').querySelectorAll('[data-sr]').forEach(b => b.onclick = async () => { stopPlay(); await api.soundReset(b.dataset.sr); await loadSounds(); toast('رجع الصوت الافتراضي'); });
-    $('setView').querySelectorAll('[data-st]').forEach(b => b.onclick = async () => {
-      stopPlay(); const si = await api.soundInfo(), k = b.dataset.st;
-      if (si[k].url) { player = new Audio(si[k].url); player.volume = si.volume; player.play().catch(() => toast('❌ ما يكدر يشغّل هذا الملف — جرب ملف mp3')); setTimeout(stopPlay, 8000); }
-      else beep(k === 'alert' ? 'warn' : 'ok');
-    });
+    $('setView').querySelectorAll('[data-sr]').forEach(b => b.onclick = async () => { stopPlay(); await api.soundReset(b.dataset.sr); await loadSounds(); toast('تم حذف الصوت'); });
     $('sndVol').oninput = () => { $('sndVolT').textContent = $('sndVol').value + '%'; if (player) player.volume = $('sndVol').value / 100; };
     $('sndVol').onchange = () => api.soundVolume($('sndVol').value / 100);
     q('sPw').onclick = () => setPassword(false);
@@ -917,7 +939,7 @@
       if (!r.inP && !r.off && !r.adj.leave && s.inReminder !== false && !['na'].includes(r.status)) {
         const g = b.start + s.graceIn * MIN;
         // قبل الدوام بـ 10 دقائق: إشعار صغير
-        if (t >= b.start - 10 * MIN && t < b.start && !shown[k + 'inpre']) { shown[k + 'inpre'] = 1; api.notify('بصمة IBRA', `باقي ${L.durText(Math.ceil((b.start - t) / MIN))} على بداية دوام ${e.name}`); }
+        if (t >= b.start - 10 * MIN && t < b.start && !shown[k + 'inpre']) { shown[k + 'inpre'] = 1; api.notify('بصمة IBRA', `باقي ${L.durText(Math.ceil((b.start - t) / MIN))} على بداية دوام ${e.name}`, 'pre_in'); }
         // بداية الدوام (أو أول ما يشتغل البرنامج خلال وقت السماح): تنبيه كبير
         // خلال وقت السماح: تنبيه كبير ببداية الدوام ويتكرر كل 10 دقائق لين يبصم
         if (t >= b.start && t < g) {
@@ -925,25 +947,25 @@
           if (!shown[k + 'in0_' + n]) {
             shown[k + 'in0_' + n] = 1;
             const left = Math.ceil((g - t) / MIN);
-            api.showAlert({ kind: 'in', title: n === 0 ? 'بدأ وقت الدوام' : 'تذكير — لم تسجّل الحضور بعد', name: e.name, empId: e.id,
+            api.showAlert({ event: n === 0 ? 'start' : 'grace', kind: 'in', title: n === 0 ? 'بدأ وقت الدوام' : 'تذكير — لم تسجّل الحضور بعد', name: e.name, empId: e.id,
               msg: `${n === 0 ? `بدأ دوام ${e.name} الساعة ${L.timeText(b.start)}` : `${e.name} ما سجّل حضور لحد الآن`} — باقي ${L.durText(left)} على نهاية السماح`,
               photo: e.photo || null, repeat: n });
           }
         }
         if (t >= g && t < g + 30 * MIN && !shown[k + 'in1']) {
           shown[k + 'in1'] = 1;
-          api.showAlert({ kind: 'in', title: 'لم يتم تسجيل الحضور', name: e.name, empId: e.id, msg: `دوام ${e.name} بدأ الساعة ${L.timeText(b.start)} وانتهى وقت السماح — أي تسجيل الآن يُحسب تأخير`, photo: e.photo || null, repeat: 0 });
+          api.showAlert({ event: 'late', kind: 'in', title: 'لم يتم تسجيل الحضور', name: e.name, empId: e.id, msg: `دوام ${e.name} بدأ الساعة ${L.timeText(b.start)} وانتهى وقت السماح — أي تسجيل الآن يُحسب تأخير`, photo: e.photo || null, repeat: 0 });
         }
       }
       if (!r.inP || r.outP || r.adj.manualOut) continue;
       if (s.preReminder && t >= b.end - 10 * MIN && t < b.end && !shown[k + 'pre']) {
-        shown[k + 'pre'] = 1; api.notify('بصمة IBRA', `باقي ${L.durText(Math.ceil((b.end - t) / MIN))} على نهاية دوام ${e.name}`);
+        shown[k + 'pre'] = 1; api.notify('بصمة IBRA', `باقي ${L.durText(Math.ceil((b.end - t) / MIN))} على نهاية دوام ${e.name}`, 'pre_out');
       }
       if (s.bigReminder && t >= b.end && t < b.end + 60 * MIN) {
         const n = Math.floor((t - b.end) / (10 * MIN));
         if (!shown[k + 'big' + n]) {
           shown[k + 'big' + n] = 1;
-          api.showAlert({ title: 'انتهى وقت الدوام', name: e.name, empId: e.id, endText: L.timeText(b.end), photo: e.photo || null, repeat: n });
+          api.showAlert({ event: 'end', title: 'انتهى وقت الدوام', name: e.name, empId: e.id, endText: L.timeText(b.end), photo: e.photo || null, repeat: n });
         }
       }
     }
@@ -964,7 +986,7 @@
         n++;
       }
     }
-    if (n) { api.notify('بصمة IBRA', `تم تسجيل انصراف تلقائي لـ ${n} ${n === 1 ? 'موظف' : 'حالات'} نسوا البصمة — بانتظار مراجعة الإدارة`); updateBadge(); }
+    if (n) { api.notify('بصمة IBRA', `تم تسجيل انصراف تلقائي لـ ${n} ${n === 1 ? 'موظف' : 'حالات'} نسوا البصمة — بانتظار مراجعة الإدارة`, 'auto'); updateBadge(); }
   }
   function tick() {
     autoClose();

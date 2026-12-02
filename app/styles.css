@@ -165,3 +165,8 @@ code.sql{display:block;white-space:pre;direction:ltr;text-align:left;background:
 .snd small{color:var(--muted);font-size:12.5px}
 .snd-name{font-size:14px;color:var(--gold2);min-height:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 input[type=range]{accent-color:var(--gold);padding:0!important;border:0!important;background:transparent!important}
+.snd-lib{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.snd-chip{display:flex;align-items:center;gap:8px;background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:8px 12px}
+.snd-chip small{color:var(--gold2);max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.snd-map td,.snd-map th{text-align:right}
+.snd-map select{background:var(--bg2);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:7px 10px;min-width:210px}

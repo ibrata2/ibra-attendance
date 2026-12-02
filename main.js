@@ -101,7 +101,7 @@ function soundFile(kind) {
   try { const f = fs.readdirSync(SOUND_DIR()).find(n => n.startsWith(kind + '.') && n !== 'meta.json'); return f ? path.join(SOUND_DIR(), f) : null; } catch (e) { return null; }
 }
 function soundUrl(kind) { const f = soundFile(kind); return f ? 'app://ibra/usersound/' + kind + '?v=' + fs.statSync(f).mtimeMs : null; }
-ipcMain.handle('sound:info', () => { const m = soundMeta(); const o = {}; for (const k of SOUND_KINDS) o[k] = { name: soundFile(k) ? (m[k] || 'صوت مخصص') : null, url: soundUrl(k) }; o.volume = m.volume == null ? 1 : m.volume; return o; });
+ipcMain.handle('sound:info', () => { const m = soundMeta(); const o = { events: m.events || {} }; for (const k of SOUND_KINDS) o[k] = { name: soundFile(k) ? (m[k] || 'صوت مخصص') : null, url: soundUrl(k) }; o.volume = m.volume == null ? 1 : m.volume; return o; });
 ipcMain.handle('sound:pick', async (e, kind) => {
   if (!SOUND_KINDS.includes(kind)) return null;
   const res = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), { title: 'اختيار صوت التنبيه', properties: ['openFile'], filters: [{ name: 'ملفات الصوت', extensions: ['mp3', 'wav', 'ogg', 'm4a', 'aac', 'flac', 'opus', 'webm'] }] });
@@ -116,7 +116,30 @@ ipcMain.handle('sound:pick', async (e, kind) => {
 });
 ipcMain.handle('sound:reset', (e, kind) => { const f = soundFile(kind); if (f) fs.unlinkSync(f); const m = soundMeta(); delete m[kind]; try { fs.writeFileSync(path.join(SOUND_DIR(), 'meta.json'), JSON.stringify(m)); } catch (er) {} return true; });
 ipcMain.handle('sound:volume', (e, v) => { fs.mkdirSync(SOUND_DIR(), { recursive: true }); const m = soundMeta(); m.volume = Math.max(0, Math.min(1, Number(v))); fs.writeFileSync(path.join(SOUND_DIR(), 'meta.json'), JSON.stringify(m)); return true; });
-function soundOpts(kind) { const m = soundMeta(); return { sound: soundUrl(kind), volume: m.volume == null ? 1 : m.volume }; }
+// لكل نوع إشعار صوت يختاره المستخدم: default / rec1..rec4 (التسجيلات الجاهزة) / custom1 / custom2 (ملفاته)
+const SOUND_EVENTS = ['pre_in', 'start', 'grace', 'late', 'pre_out', 'end', 'auto'];
+const BUILTIN = ['rec1', 'rec2', 'rec3', 'rec4'];
+function choiceUrl(c) {
+  if (BUILTIN.includes(c)) return 'app://ibra/sounds/' + c + '.mp3';
+  if (c === 'custom1') return soundUrl('alert');
+  if (c === 'custom2') return soundUrl('toast');
+  return null;
+}
+function soundOpts(kind, event) {
+  const m = soundMeta(), ev = (m.events || {});
+  let url = null;
+  if (event && ev[event]) url = choiceUrl(ev[event]);
+  else url = soundUrl(kind);   // التوافق مع الإعداد القديم (صوت واحد للتنبيه الكبير وواحد للصغير)
+  return { sound: url, volume: m.volume == null ? 1 : m.volume };
+}
+ipcMain.handle('sound:event', (e, ev, choice) => {
+  if (!SOUND_EVENTS.includes(ev)) return false;
+  fs.mkdirSync(SOUND_DIR(), { recursive: true });
+  const m = soundMeta(); m.events = m.events || {};
+  if (!choice || choice === 'auto-legacy') delete m.events[ev]; else m.events[ev] = choice;
+  fs.writeFileSync(path.join(SOUND_DIR(), 'meta.json'), JSON.stringify(m)); return true;
+});
+ipcMain.handle('sound:choiceUrl', (e, c) => choiceUrl(c));
 
 function closeAlertsFor(empId) { for (const w of [...alertWins]) if (w._emp === empId && !w.isDestroyed()) w.close(); }
 function showAlert(opts) {
@@ -130,7 +153,7 @@ function showAlert(opts) {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true }
   });
   a.setAlwaysOnTop(true, 'screen-saver');
-  a.loadURL('app://ibra/alert.html?d=' + encodeURIComponent(Buffer.from(JSON.stringify(Object.assign({}, opts, soundOpts('alert')))).toString('base64')));
+  a.loadURL('app://ibra/alert.html?d=' + encodeURIComponent(Buffer.from(JSON.stringify(Object.assign({}, opts, soundOpts('alert', opts.event)))).toString('base64')));
   a.once('ready-to-show', () => { a.show(); a.focus(); a.flashFrame(true); });
   a._emp = opts.empId;
   alertWins.add(a);
@@ -169,7 +192,7 @@ ipcMain.handle('alert:action', (e, action) => {
 });
 // إشعار صغير بزاوية الشاشة جنب الساعة — نافذة من البرنامج نفسه (أضمن من إشعارات ويندوز)
 const toastWins = [];
-function showToast(title, body) {
+function showToast(title, body, ev) {
   const wa = screen.getPrimaryDisplay().workArea, W = 380, H = 96, gap = 10;
   const idx = toastWins.length;
   const t = new BrowserWindow({
@@ -178,12 +201,12 @@ function showToast(title, body) {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true }
   });
   t.setAlwaysOnTop(true, 'screen-saver');
-  t.loadURL('app://ibra/toast.html?d=' + encodeURIComponent(Buffer.from(JSON.stringify(Object.assign({ title, body }, soundOpts('toast')))).toString('base64')));
+  t.loadURL('app://ibra/toast.html?d=' + encodeURIComponent(Buffer.from(JSON.stringify(Object.assign({ title, body }, soundOpts('toast', ev)))).toString('base64')));
   t.once('ready-to-show', () => t.showInactive());
   toastWins.push(t);
   t.on('closed', () => { const i = toastWins.indexOf(t); if (i >= 0) toastWins.splice(i, 1); });
 }
-ipcMain.handle('notify', (e, title, body) => { showToast(title, body); return true; });
+ipcMain.handle('notify', (e, title, body, ev) => { showToast(title, body, ev); return true; });
 ipcMain.handle('app:quit', () => { quitting = true; app.quit(); return true; });
 ipcMain.handle('app:hide', () => { if (win) win.hide(); return true; });
 ipcMain.handle('app:info', () => ({ version: app.getVersion(), dataDir: DATA_DIR(), autostart: app.getLoginItemSettings({ args: ['--hidden'] }).openAtLogin }));
