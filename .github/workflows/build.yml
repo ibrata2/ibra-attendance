@@ -65,6 +65,8 @@ jobs:
         run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
         with: { path: out }
+      - name: ملف ZIP (التنصيب + الترحيب + التعليمات)
+        run: python3 build/make-zip.py "${{ steps.v.outputs.version }}" out/windows
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.v.outputs.version }}
@@ -72,8 +74,10 @@ jobs:
           make_latest: true
           body: |
             **بصمة IBRA** — حضور وانصراف الموظفين ببصمة الوجه
-            - `IBRA-Attendance-Setup-*.exe` برنامج الحاسبة (ويندوز)
+            - `IBRA-Attendance-v*.zip` برنامج الحاسبة (ويندوز) مع ملف الترحيب وتعليمات التنصيب — للمستخدمين
+            - `IBRA-Attendance-Setup-*.exe` ملف التنصيب نفسه (يستخدمه التحديث الداخلي)
             - `IBRA-Attendance-Manager.ipa` تطبيق المدير للايفون (يتوقع على الجهاز)
+            - ملف تحميل ZIP بيه ترحيب ومعلومات المطور وتعليمات التنصيب ورابط طلب التطبيقات
             - تثبيت التحديث بدون كلمة مرور الأدمن
             - 4 تسجيلات صوتية جاهزة للتنبيهات + اختيار صوت مختلف لكل نوع إشعار
             - اختيار صوت التنبيه من ملفات الحاسبة (للتنبيه الكبير والإشعار الصغير) مع مستوى الصوت
@@ -88,5 +92,6 @@ jobs:
             - تذكير الحضور: إشعار ببداية الدوام وتنبيه كبير بعد وقت السماح
           fail_on_unmatched_files: false
           files: |
+            out/windows/*.zip
             out/windows/*.exe
             out/ios/*.ipa
