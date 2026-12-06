@@ -246,3 +246,7 @@ input[type=range]{accent-color:var(--gold);padding:0!important;border:0!importan
 .side-col .punch-btns.mode-in .btn-in,.side-col .punch-btns.mode-out .btn-out{font-size:22px;padding:16px 8px}
 .side-col .punch-btns.mode-in .btn-out,.side-col .punch-btns.mode-out .btn-in{font-size:14px;padding:10px 4px}
 @media (min-height:880px){.pp .ring{width:62px;height:62px}.clock-card.small .big-clock{font-size:52px}.side-col .keypad button{padding:10px 0;font-size:22px}}
+.popup{width:min(600px,92vw)}
+.popup .actions{flex-wrap:wrap}
+.popup .actions .btn{min-width:110px;font-size:16px;padding:11px 18px;white-space:nowrap}
+.chip-btn.warn{border-color:var(--warn);color:var(--warn);animation:blink 1.6s infinite}

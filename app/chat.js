@@ -115,7 +115,7 @@
     rec = { cancelled: false, chunks: [], t0: 0 };
     try {
       rec.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
-    } catch (e) { rec = null; return alertMic(); }
+    } catch (e) { rec = null; return micProblem(e); }
     if (!rec) return;   // انرفع الزر قبل ما تشتغل المايك
     stopPlaying();
     const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : '';
@@ -144,7 +144,41 @@
     };
     r.mr.stop();
   }
-  function alertMic() { const b = $('recBar'); b.classList.remove('hidden'); b.innerHTML = '⚠️ ما كدرنا نشغّل المايكروفون — تأكد أنه موصول ومسموح بإعدادات الخصوصية بالويندوز'; setTimeout(() => { b.classList.add('hidden'); b.innerHTML = '<i></i> جاري التسجيل… <b id="recTime">0:00</b> — ارفع للإرسال، أو اسحب بعيد للإلغاء'; }, 5000); }
+  // ---------- حل مشكلة المايكروفون ----------
+  async function micProblem(err) {
+    const name = (err && err.name) || '';
+    if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+      return App.popup({ icon: '🎤', title: 'ما كو مايكروفون', text: 'ما لكينا مايكروفون موصول بهذي الحاسبة.<small>وصّل مايكروفون أو سماعة بيها مايك وجرب مرة ثانية</small>', kind: 'warn' });
+    }
+    const st = await api.permStatus('microphone');
+    const blocked = st && [st.machine, st.user, st.desktop].includes('Deny');
+    const choice = await App.popup({
+      icon: '🎤', kind: 'warn',
+      title: blocked ? 'الويندوز مانع المايكروفون' : 'المايكروفون ما اشتغل',
+      text: blocked ? 'إعدادات الخصوصية بالويندوز مانعة البرامج من استخدام المايكروفون.<br>اضغط <b>تفعيل تلقائي</b> وإذا طلع تأكيد من الويندوز اختار <b>نعم</b>.'
+        : 'ممكن المايكروفون مستخدم ببرنامج ثاني (مثل الاتصالات)، أو إذن الويندوز مقفول.<br>جرب <b>تفعيل تلقائي</b> أولاً.',
+      buttons: [{ label: '✅ تفعيل تلقائي', value: 'fix' }, { label: '⚙️ فتح إعدادات الويندوز', value: 'settings', cls: 'ghost' }, { label: 'إلغاء', value: null, cls: 'ghost' }]
+    });
+    if (choice === 'settings') return openMicSettings();
+    if (choice !== 'fix') return;
+    App.toast('⏳ جاري تفعيل المايكروفون…');
+    const r = await api.permFix('microphone');
+    if (await micWorks()) return App.popup({ icon: '✅', title: 'المايكروفون صار يشتغل', text: 'هسه اضغط مطولاً على 🎤 وتكلم.', kind: 'ok' });
+    if (r && r.machine === 'Deny') return openMicSettings('المايكروفون مقفول على مستوى الجهاز ويحتاج موافقة الأدمن.');
+    openMicSettings();
+  }
+  async function micWorks() {
+    try { const s = await navigator.mediaDevices.getUserMedia({ audio: true }); s.getTracks().forEach(t => t.stop()); return true; } catch (e) { return false; }
+  }
+  async function openMicSettings(extra) {
+    api.permSettings('microphone');
+    const again = await App.popup({ icon: '⚙️', title: 'فعّل المايكروفون من الإعدادات', kind: 'warn',
+      text: `${extra ? esc(extra) + '<br>' : ''}بصفحة الإعدادات اللي انفتحت شغّل:<br>1️⃣ <b>Microphone access</b> (الوصول إلى الميكروفون)<br>2️⃣ <b>Let desktop apps access your microphone</b> (السماح لتطبيقات سطح المكتب)<br>وبعدين ارجع واضغط <b>جربت</b>.`,
+      buttons: [{ label: 'جربت — افحص', value: true }, { label: 'إغلاق', value: false, cls: 'ghost' }] });
+    if (!again) return;
+    if (await micWorks()) App.popup({ icon: '✅', title: 'المايكروفون صار يشتغل', text: 'هسه اضغط مطولاً على 🎤 وتكلم.', kind: 'ok' });
+    else App.popup({ icon: '❌', title: 'بعده ما يشتغل', text: 'تأكد أن المايكروفون موصول ومو مستخدم ببرنامج ثاني، وسكّر البرنامج وافتحه مرة ثانية.', kind: 'bad' });
+  }
 
   // ---------- التنظيف (3 أيام) ----------
   function pruneLocal() {
@@ -167,6 +201,13 @@
     b.addEventListener('pointercancel', () => recStop(true));
     b.addEventListener('contextmenu', (e) => e.preventDefault());
     renderAutoBtn(); renderPresence(); renderChat();
+    // إذا الويندوز مانع المايكروفون بهذي الحاسبة، يطلع زر تنبيه بالدردشة
+    api.permStatus('microphone').then(st => {
+      if (!st || ![st.machine, st.user, st.desktop].includes('Deny')) return;
+      const w = document.createElement('button'); w.className = 'chip-btn warn'; w.id = 'micWarn'; w.textContent = '🎤 المايك مقفول — اضغط للتفعيل';
+      w.onclick = async () => { await micProblem({ name: 'NotAllowedError' }); const s2 = await api.permStatus('microphone'); if (![s2.machine, s2.user, s2.desktop].includes('Deny')) w.remove(); };
+      $('chatAuto').before(w);
+    }).catch(() => {});
     setInterval(() => { if (Sync.linked() && !document.hidden) Sync.run(); }, 4000);   // الدردشة تتحدث كل 4 ثواني
     setInterval(() => { pruneLocal(); Sync.purgeChat(); renderChat(); }, 3600e3);
     setTimeout(() => Sync.purgeChat(), 15000);

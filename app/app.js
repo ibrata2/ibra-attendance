@@ -1024,6 +1024,7 @@
     renderSync();
     if (!S().adminHash) await setPassword(true);
     if (!App.db.local.deviceName) { App.db.local.deviceName = 'حاسبة'; App.saveSoon(); }
+    App.popup = popup;
     Board.init();
     Face.init().catch(() => {});  // تحميل مسبق لنموذج الوجه
     Sync.run(true);

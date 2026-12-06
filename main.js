@@ -218,6 +218,39 @@ ipcMain.handle('open:external', (e, url) => { if (/^https:\/\//.test(url)) shell
 ipcMain.handle('clipboard:write', (e, t) => { clipboard.writeText(String(t)); return true; });
 ipcMain.handle('qr:make', async (e, text) => require('qrcode').toDataURL(String(text), { errorCorrectionLevel: 'M', margin: 2, width: 420, color: { dark: '#000000', light: '#ffffff' } }));
 ipcMain.handle('open:dataDir', () => { shell.openPath(DATA_DIR()); return true; });
+// ---------- إذن المايكروفون والكاميرا من الويندوز ----------
+const CAP_KEY = 'Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\';
+function regQuery(hive, key) {
+  return new Promise((res) => {
+    if (process.platform !== 'win32') return res(null);
+    require('child_process').execFile('reg', ['query', hive + '\\' + key, '/v', 'Value'], { windowsHide: true }, (err, out) => {
+      if (err) return res(null); const m = /Value\s+REG_SZ\s+(\w+)/i.exec(out || ''); res(m ? m[1] : null);
+    });
+  });
+}
+function regSet(hive, key) {
+  return new Promise((res) => require('child_process').execFile('reg', ['add', hive + '\\' + key, '/v', 'Value', '/t', 'REG_SZ', '/d', 'Allow', '/f'], { windowsHide: true }, (err) => res(!err)));
+}
+ipcMain.handle('perm:status', async (e, cap) => {
+  cap = cap === 'webcam' ? 'webcam' : 'microphone';
+  return { machine: await regQuery('HKLM', CAP_KEY + cap), user: await regQuery('HKCU', CAP_KEY + cap), desktop: await regQuery('HKCU', CAP_KEY + cap + '\\NonPackaged'), win: process.platform === 'win32' };
+});
+// يفعّل الإذن للمستخدم الحالي بدون صلاحيات أدمن، وإذا كان مقفول على مستوى الجهاز يطلب تأكيد الويندوز (UAC) مرة وحدة
+ipcMain.handle('perm:fix', async (e, cap) => {
+  cap = cap === 'webcam' ? 'webcam' : 'microphone';
+  if (process.platform !== 'win32') return { ok: false };
+  await regSet('HKCU', CAP_KEY + cap);
+  await regSet('HKCU', CAP_KEY + cap + '\\NonPackaged');
+  let elevated = false;
+  if ((await regQuery('HKLM', CAP_KEY + cap)) === 'Deny') {
+    elevated = true;
+    const cmd = `reg add "HKLM\\${CAP_KEY}${cap}" /v Value /t REG_SZ /d Allow /f`;
+    await new Promise((res) => require('child_process').execFile('powershell', ['-NoProfile', '-WindowStyle', 'Hidden', '-Command',
+      `Start-Process -FilePath cmd.exe -ArgumentList '/c ${cmd.replace(/'/g, "''")}' -Verb RunAs -WindowStyle Hidden -Wait`], { windowsHide: true }, () => res()));
+  }
+  return { ok: true, elevated, machine: await regQuery('HKLM', CAP_KEY + cap), user: await regQuery('HKCU', CAP_KEY + cap), desktop: await regQuery('HKCU', CAP_KEY + cap + '\\NonPackaged') };
+});
+ipcMain.handle('perm:openSettings', (e, cap) => { shell.openExternal(cap === 'webcam' ? 'ms-settings:privacy-webcam' : 'ms-settings:privacy-microphone'); return true; });
 
 // تصدير Excel
 ipcMain.handle('excel:export', async (e, payload) => {
