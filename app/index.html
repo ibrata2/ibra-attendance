@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' app:; img-src 'self' app: data: blob:; media-src 'self' app: blob: mediastream:; connect-src 'self' app: https://*.supabase.co https://*.supabase.in; style-src 'self' 'unsafe-inline'; script-src 'self' app: 'unsafe-eval'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' app:; img-src 'self' app: data: blob:; media-src 'self' app: data: blob: mediastream:; connect-src 'self' app: https://*.supabase.co https://*.supabase.in; style-src 'self' 'unsafe-inline'; script-src 'self' app: 'unsafe-eval'">
 <title>بصمة IBRA</title>
 <link rel="stylesheet" href="styles.css">
 </head>
@@ -30,19 +30,41 @@
 <main>
   <!-- شاشة البصمة -->
   <section id="tab-punch" class="tab active">
-    <div class="punch-wrap">
-      <div class="clock-card">
-        <div id="bigClock" class="big-clock">--:--</div>
-        <div id="bigDate" class="big-date"></div>
-        <div id="clockWarn" class="clock-warn hidden">⚠️ وقت الحاسبة غير مؤكد — اتصل بالإنترنت لضبط الوقت</div>
+    <div class="punch3">
+      <div class="presence-card">
+        <div class="presence-head"><b>👥 حضور اليوم</b><span id="presenceCount"></span></div>
+        <div class="presence" id="presence"></div>
       </div>
-      <div class="code-card">
-        <label for="codeInput">أدخل الكود الخاص بك</label>
-        <input id="codeInput" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="••••">
-        <div class="keypad" id="keypad"></div>
-        <div class="punch-btns">
-          <button class="btn-in" id="btnIn">تسجيل حضور<small>دخول</small></button>
-          <button class="btn-out" id="btnOut">تسجيل انصراف<small>خروج</small></button>
+
+      <div class="chat-card">
+        <div class="chat-head">
+          <b>💬 دردشة الفروع</b><small id="chatHint"></small>
+          <span class="spacer"></span>
+          <button class="chip-btn" id="chatAuto" title="تشغيل الرسائل الصوتية تلقائياً">🔊 تشغيل تلقائي</button>
+        </div>
+        <div class="chat-list" id="chatList"></div>
+        <div class="chat-compose">
+          <button class="ptt" id="pttBtn" title="اضغط مطولاً وتكلم، وارفع إصبعك للإرسال">🎤</button>
+          <input id="chatInput" maxlength="1000" placeholder="اكتب رسالة للحاسبات الثانية…" autocomplete="off">
+          <button class="btn" id="chatSend">إرسال</button>
+        </div>
+        <div class="rec-bar hidden" id="recBar"><i></i> جاري التسجيل… <b id="recTime">0:00</b> — ارفع للإرسال، أو اسحب بعيد للإلغاء</div>
+      </div>
+
+      <div class="side-col">
+        <div class="clock-card small">
+          <div id="bigClock" class="big-clock">--:--</div>
+          <div id="bigDate" class="big-date"></div>
+          <div id="clockWarn" class="clock-warn hidden">⚠️ وقت الحاسبة غير مؤكد — اتصل بالإنترنت لضبط الوقت</div>
+        </div>
+        <div class="code-card">
+          <label for="codeInput">أدخل الكود الخاص بك</label>
+          <input id="codeInput" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="••••">
+          <div class="keypad" id="keypad"></div>
+          <div class="punch-btns">
+            <button class="btn-in" id="btnIn">تسجيل حضور<small>دخول</small></button>
+            <button class="btn-out" id="btnOut">تسجيل انصراف<small>خروج</small></button>
+          </div>
         </div>
       </div>
     </div>
@@ -78,6 +100,7 @@
 <script src="logic.js"></script>
 <script src="face.js"></script>
 <script src="sync.js"></script>
+<script src="chat.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

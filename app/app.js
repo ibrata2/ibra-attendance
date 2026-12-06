@@ -10,7 +10,7 @@
     db: null,
     save: () => api.saveDB(App.db),
     saveSoon: debounce(() => api.saveDB(App.db), 400),
-    renderSync, onRemoteChange: () => { refreshActive(); updateBadge(); }
+    renderSync, onRemoteChange: () => { refreshActive(); updateBadge(); Board.renderPresence(); Board.renderChat(); }, toast: (t) => toast(t)
   };
   const S = () => App.db.settings.main;
   const ctx = () => ({ settings: S(), punches: App.db.punches, days: App.db.days });
@@ -243,6 +243,7 @@
       p.thumb = await makeThumb(res.photo);
       put('punches', p);
       api.closeAlertsFor(emp.id);
+      Board.renderPresence();
 
       // الرسائل بعد التسجيل
       if (type === 'in') {
@@ -1000,7 +1001,7 @@
   function normalize(d) {
     d = d || {};
     d.version = 1;
-    for (const k of ['employees', 'punches', 'days', 'audit']) d[k] = d[k] || {};
+    for (const k of ['employees', 'punches', 'days', 'audit', 'chat']) d[k] = d[k] || {};
     d.settings = d.settings || {};
     d.settings.main = Object.assign({ id: 'main' }, L.DEFAULT_SETTINGS, d.settings.main || {});
     if (!d.settings.main.easyV2) { d.settings.main.liveness = false; d.settings.main.easyV2 = true; }  // البصمة السهلة افتراضياً
@@ -1023,6 +1024,7 @@
     renderSync();
     if (!S().adminHash) await setPassword(true);
     if (!App.db.local.deviceName) { App.db.local.deviceName = 'حاسبة'; App.saveSoon(); }
+    Board.init();
     Face.init().catch(() => {});  // تحميل مسبق لنموذج الوجه
     Sync.run(true);
     setInterval(() => Sync.run(), 60000);

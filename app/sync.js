@@ -1,6 +1,7 @@
 // المزامنة مع السحابة (Supabase) + ضبط الوقت من السيرفر
 (function () {
-  const COLLS = ['employees', 'punches', 'days', 'settings', 'audit'];
+  const COLLS = ['employees', 'punches', 'days', 'settings', 'audit', 'chat'];
+  const CHAT_TTL = 3 * 864e5;   // الدردشة تنمسح بعد 3 أيام
   let timeBase = null;   // { server, perf } — وقت السيرفر مع عداد لا يتأثر بتغيير ساعة الحاسبة
   let busy = false, lastWall = Date.now(), lastPerf = performance.now();
   const S = { status: 'local', lastOk: 0, error: '', pending: 0 };
@@ -84,6 +85,7 @@ create policy att_all on att_sync for all to anon, authenticated using (true) wi
       for (const r of rows) {
         App.db.meta.lastSrv = Math.max(App.db.meta.lastSrv || 0, Number(r.srv));
         if (!COLLS.includes(r.coll)) continue;
+        if (r.coll === 'chat' && (r.deleted || Number(r.updated_at) < now() - CHAT_TTL)) { if (App.db.chat) delete App.db.chat[r.id]; continue; }
         const coll = App.db[r.coll] || (App.db[r.coll] = {});
         const local = coll[r.id];
         if (!local || (Number(r.updated_at) >= (local._u || 0))) {
@@ -124,7 +126,7 @@ create policy att_all on att_sync for all to anon, authenticated using (true) wi
     const c = cfg();
     if (!c) { S.status = 'local'; S.pending = Object.keys(App.db.meta.dirty || {}).length; App.renderSync(); return; }
     if (busy) return; busy = true;
-    S.status = 'syncing'; App.renderSync();
+    if (S.status !== 'ok') { S.status = 'syncing'; App.renderSync(); }
     try {
       if (!timeBase || force) await syncTime(c);
       const changed = await pull(c);
@@ -149,6 +151,13 @@ create policy att_all on att_sync for all to anon, authenticated using (true) wi
     return true;
   }
 
-  window.Sync = { SQL, now, run, test, markDirty, checkClock, state: S, hasTimeBase: () => !!timeBase };
+  // حذف رسائل الدردشة القديمة من السحابة نهائياً حتى ما تمتلي
+  async function purgeChat() {
+    const c = cfg(); if (!c) return;
+    const cut = Math.round(now() - CHAT_TTL);
+    try { await fetch(`${base(c)}/rest/v1/att_sync?workspace=eq.${encodeURIComponent(c.ws)}&coll=eq.chat&updated_at=lt.${cut}`, { method: 'DELETE', headers: headers(c, { Prefer: 'return=minimal' }) }); } catch (e) {}
+  }
+
+  window.Sync = { SQL, now, run, test, markDirty, checkClock, purgeChat, CHAT_TTL, state: S, hasTimeBase: () => !!timeBase, linked: () => !!cfg() };
   window.addEventListener('online', () => run());
 })();
