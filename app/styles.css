@@ -250,3 +250,5 @@ input[type=range]{accent-color:var(--gold);padding:0!important;border:0!importan
 .popup .actions{flex-wrap:wrap}
 .popup .actions .btn{min-width:110px;font-size:16px;padding:11px 18px;white-space:nowrap}
 .chip-btn.warn{border-color:var(--warn);color:var(--warn);animation:blink 1.6s infinite}
+.chat-img{display:block;max-width:260px;max-height:260px;border-radius:12px;cursor:zoom-in;margin:2px 0}
+.ptt.img{background:var(--card2);border:1px solid var(--line);font-size:20px}

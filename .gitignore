@@ -6,3 +6,8 @@ mobile/build/
 mobile/Payload/
 *.ipa
 main.bundle.js
+staff/node_modules/
+staff/android/
+staff/ios/
+staff/build/
+staff/Payload/

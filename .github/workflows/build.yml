@@ -54,8 +54,63 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: ios, path: mobile/IBRA-Attendance-Manager.ipa }
 
+  staff-android:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: staff } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - run: cp ../app/logic.js www/logic.js
+      - run: npm install
+      - run: npx cap add android
+      - run: python3 native-patch.py android
+      - run: npx cap sync android
+      - run: cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon -q
+      - run: cp android/app/build/outputs/apk/debug/app-debug.apk IBRA-Attendance-Staff.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: staff-android, path: staff/IBRA-Attendance-Staff.apk }
+
+  staff-ios:
+    runs-on: macos-latest
+    defaults: { run: { working-directory: staff } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: cp ../app/logic.js www/logic.js
+      - run: npm install
+      - run: which pod || sudo gem install cocoapods
+      - run: npx cap add ios
+      - run: python3 native-patch.py ios
+      - run: cd ios/App && pod install --repo-update
+      - run: npx cap sync ios
+      - name: بناء IPA بدون توقيع
+        run: |
+          xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Release -sdk iphoneos \
+            -archivePath "$PWD/build/App.xcarchive" archive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" | tail -20
+          mkdir -p Payload && cp -R build/App.xcarchive/Products/Applications/App.app Payload/
+          zip -qry IBRA-Attendance-Staff.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with: { name: staff-ios, path: staff/IBRA-Attendance-Staff.ipa }
+
+  staff-web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: نشر رابط تطبيق الموظفين (GitHub Pages)
+        run: |
+          cp app/logic.js staff/www/logic.js
+          cd staff/www && touch .nojekyll
+          git init -q -b gh-pages && git add -A
+          git -c user.name=ibra-bot -c user.email=bot@users.noreply.github.com commit -qm "staff web"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" gh-pages
+
   release:
-    needs: [windows, ios]
+    needs: [windows, ios, staff-android, staff-ios]
     # ينشر نسخة الويندوز حتى لو تعذر بناء الايفون (مثلاً زحمة أجهزة Mac عند GitHub)
     if: ${{ always() && needs.windows.result == 'success' }}
     runs-on: ubuntu-latest
@@ -77,6 +132,11 @@ jobs:
             - `IBRA-Attendance-v*.zip` برنامج الحاسبة (ويندوز) مع ملف الترحيب وتعليمات التنصيب — للمستخدمين
             - `IBRA-Attendance-Setup-*.exe` ملف التنصيب نفسه (يستخدمه التحديث الداخلي)
             - `IBRA-Attendance-Manager.ipa` تطبيق المدير للايفون (يتوقع على الجهاز)
+            - `IBRA-Attendance-Staff.apk` تطبيق الموظفين للأندرويد — `IBRA-Attendance-Staff.ipa` للايفون — أو رابط الويب بدون تنصيب
+            - جديد 1.4.0: تطبيق الموظفين (دخول بمسح رمز + كود الموظف): دردشة الفرع كتابة وصوت وصور، حضور اليوم، بصماتي وخصوماتي
+            - إرسال صور بالدردشة من الحاسبة (زر الصورة أو لصق)
+            - منع موظف من التطبيق أو إخراجه من كل الأجهزة (للي ترك العمل)
+            - حماية أقوى للسحابة: كل فرع يشوف بياناته بس (تحديث SQL من الإعدادات)
             - تفعيل المايكروفون بضغطة إذا كان الويندوز مانعه (أو فتح صفحة الإعدادات مباشرة مع الشرح)
             - واجهة البصمة الجديدة: صور حضور اليوم (حاضر/غائب) + دردشة بين الحاسبات المربوطة (كتابة وصوت بالضغط والتحدث، تشغيل تلقائي، تنمسح بعد 3 أيام)
             - ملف تحميل ZIP بيه ترحيب ومعلومات المطور وتعليمات التنصيب ورابط طلب التطبيقات
@@ -97,3 +157,5 @@ jobs:
             out/windows/*.zip
             out/windows/*.exe
             out/ios/*.ipa
+            out/staff-android/*.apk
+            out/staff-ios/*.ipa

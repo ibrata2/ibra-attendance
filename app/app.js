@@ -344,10 +344,13 @@
             <span>العطلة</span><span>${(e.daysOff || []).length ? L.WEEK_ORDER.filter(d => e.daysOff.includes(d)).map(d => L.DAY_NAMES[d]).join('، ') : 'لا يوجد'}</span>
             <span>الراتب</span><span class="money">${money(e.salary)}</span>
             <span>بصمة الوجه</span><span>${e.descriptors && e.descriptors.length ? '<span class="tag ok">مسجلة ✓</span>' : '<span class="tag bad">غير مسجلة</span>'}</span>
+            <span>تطبيق الموظفين</span><span>${e.appBlocked ? '<span class="tag bad">ممنوع</span>' : '<span class="tag info">مسموح</span>'} <span class="sess-n" data-sess="${e.id}"></span></span>
           </div>
-          <div class="row"><button class="btn ghost sm" data-edit="${e.id}">تعديل</button><button class="btn ghost sm" data-face="${e.id}">📷 إعادة تسجيل الوجه</button><button class="btn ghost sm" data-test="${e.id}">🧪 تجربة</button><span class="spacer"></span><button class="btn danger sm" data-del="${e.id}">حذف</button></div>
+          <div class="row"><button class="btn ghost sm" data-edit="${e.id}">تعديل</button><button class="btn ghost sm" data-face="${e.id}">📷 إعادة تسجيل الوجه</button><button class="btn ghost sm" data-test="${e.id}">🧪 تجربة</button><button class="btn ghost sm" data-app="${e.id}">📱 التطبيق</button><span class="spacer"></span><button class="btn danger sm" data-del="${e.id}">حذف</button></div>
         </div>`).join('')}</div>` : '<div class="empty">لا يوجد موظفين بعد. اضغط "إضافة موظف" للبدء.</div>'}`;
     $('addEmp').onclick = () => editEmployee(null);
+    $('empView').querySelectorAll('[data-app]').forEach(b => b.onclick = () => empAppAccess(App.db.employees[b.dataset.app]));
+    Sync.sessions().then(ss => { for (const el of $('empView').querySelectorAll('[data-sess]')) { const n = ss.filter(x => x.emp === el.dataset.sess).length; el.textContent = n ? `• داخل من ${n} جهاز` : ''; } });
     $('empView').querySelectorAll('[data-edit]').forEach(b => b.onclick = () => editEmployee(App.db.employees[b.dataset.edit]));
     $('empView').querySelectorAll('[data-test]').forEach(b => b.onclick = async () => {
       const e = App.db.employees[b.dataset.test];
@@ -372,6 +375,29 @@
     const dup = Face.findSimilar(r.descriptors, employees(true), e.id, S().strictness);
     if (dup && !(await popup({ icon: '⚠️', title: 'وجه مشابه', text: `هذا الوجه يشبه الموظف <b>${esc(dup.name)}</b>.<br>هل تريد المتابعة؟`, kind: 'warn', buttons: [{ label: 'متابعة', value: true }, { label: 'إلغاء', value: false, cls: 'ghost' }] }))) return;
     put('employees', Object.assign({}, e, { descriptors: r.descriptors, photo: r.photo })); audit('تسجيل وجه', e.name); toast('تم تسجيل الوجه'); renderEmployees();
+  }
+  // دخول الموظف لتطبيق الموظفين: سماح / منع / إخراج من كل الأجهزة
+  async function empAppAccess(e) {
+    const ss = (await Sync.sessions()).filter(x => x.emp === e.id);
+    const m = modal(`<h2>📱 ${esc(e.name)} — تطبيق الموظفين</h2>
+      <p style="color:var(--muted);margin-top:-6px">يدخل الموظف للتطبيق برمز QR الدخول (من الإعدادات) + كوده: <b style="color:var(--gold2)">${esc(e.code)}</b></p>
+      <div class="kv" style="margin:10px 0"><span>الحالة</span><span>${e.appBlocked ? '<span class="tag bad">ممنوع من التطبيق</span>' : '<span class="tag ok">مسموح</span>'}</span>
+        <span>داخل حالياً من</span><span>${ss.length ? ss.map(x => esc(x.device || 'جهاز') + ' — ' + L.dateStr(x.created)).join('<br>') : 'ما كو أجهزة'}</span></div>
+      <div class="actions" style="flex-wrap:wrap">
+        ${e.appBlocked ? '<button class="btn green" id="aOn">✅ السماح بالدخول</button>' : '<button class="btn danger" id="aOff">⛔ منع من التطبيق (ترك العمل)</button>'}
+        <button class="btn ghost" id="aKick">📵 إخراج من كل الأجهزة</button>
+        <button class="btn ghost" id="aClose">إغلاق</button></div>`);
+    const q = (id) => m.box.querySelector('#' + id);
+    const save = async (patch, msg, kill) => {
+      if (!(await ensureAdmin())) return;
+      put('employees', Object.assign({}, e, patch)); audit('تطبيق الموظفين', `${e.name}: ${msg}`);
+      if (kill) await Sync.killSessions(e.id);
+      m.close(); toast('✅ ' + msg); renderEmployees();
+    };
+    if (q('aOn')) q('aOn').onclick = () => save({ appBlocked: false }, 'مسموح بدخول التطبيق');
+    if (q('aOff')) q('aOff').onclick = () => save({ appBlocked: true, appEpoch: (e.appEpoch || 0) + 1 }, 'ممنوع من التطبيق وتم إخراجه', true);
+    q('aKick').onclick = () => save({ appEpoch: (e.appEpoch || 0) + 1 }, 'تم إخراجه من كل الأجهزة', true);
+    q('aClose').onclick = m.close;
   }
   function editEmployee(e) {
     const isNew = !e; const nextCode = () => { const codes = employees(true).map(x => +x.code).filter(Boolean); return String(Math.max(100, ...codes) + 1); };
@@ -631,6 +657,54 @@
     ['end', 'نهاية الدوام', 'تنبيه كبير يتكرر كل 10 دقائق لين يبصم انصراف'],
     ['auto', 'انصراف تلقائي', 'إشعار صغير إذا تسجّل انصراف تلقائي لموظف نسى']
   ];
+  const STAFF_URL = 'https://ibrata2.github.io/ibra-attendance/';
+  const STAFF_DL = 'https://github.com/ibrata2/ibra-attendance/releases/latest/download/';
+  async function renderStaffBox(c) {
+    const box = $('staffBox'); if (!box) return;
+    if (!c.url) { box.innerHTML = `<div class="guide"><div>🔒 تطبيق الموظفين يشتغل عن طريق السحابة، فلازم <b>تربط البرنامج بالسحابة أولاً</b> (القسم أعلاه).</div></div>`; return; }
+    const v = await Sync.sqlVersion();
+    if (v < 2) {
+      box.innerHTML = `<div class="guide"><div>🛡️ <b>يحتاج تحديث كود SQL مرة وحدة.</b> التحديث يحمي بيانات المحل: الموظف بالتطبيق يشوف الدردشة وبصماته بس، وما يشوف الرواتب ولا يكدر يعدّل أي شي.</div>
+        <div>⚠️ <b>قبل التحديث:</b> حدّث برنامج البصمة بكل الحاسبات المربوطة لهذا الإصدار أو أحدث، وحدّث تطبيق المدير بالايفون، لأن النسخ القديمة توقف مزامنتها بعد التحديث.</div>
+        <div>الخطوات: اضغط <b>📋 نسخ كود الإعداد (SQL)</b> بالقسم أعلاه ← بموقع Supabase افتح <b>SQL Editor</b> والصق واضغط <b>Run</b> ← ارجع هنا واضغط <b>فحص</b>.</div></div>
+        <button class="btn" id="stCheck">🔄 فحص</button>`;
+      $('stCheck').onclick = () => renderStaffBox(c);
+      return;
+    }
+    const S0 = S();
+    let join = S0.staffJoin;
+    if (!join) {
+      join = 'J' + Array.from(crypto.getRandomValues(new Uint8Array(12)), b => (b % 36).toString(36)).join('');
+      try { await Sync.putJoin(join); put('settings', Object.assign({}, S(), { staffJoin: join })); } catch (e) { box.innerHTML = '❌ ' + esc(e.message); return; }
+    } else { Sync.putJoin(join).catch(() => {}); }
+    const loginUrl = STAFF_URL + '#j=' + encodeURIComponent(join) + '&u=' + encodeURIComponent(c.url) + '&k=' + encodeURIComponent(c.key);
+    box.innerHTML = `<div class="mgr-link">
+      <div class="qrbox"><img id="stQR1" alt=""><small><b>① رابط التطبيق</b> — للتحميل أو الفتح</small></div>
+      <div class="qrbox"><img id="stQR2" alt=""><small><b>② رمز الدخول</b> — مرة وحدة لكل موظف</small></div>
+      <div style="flex:1;min-width:260px">
+        <ol class="steps">
+          <li>الموظف يمسح <b>رمز الدخول ②</b> بكاميرا موبايله، أو من داخل التطبيق بزر <b>📷 مسح رمز الدخول</b>.</li>
+          <li>يكتب <b>كوده</b> (نفس كود البصمة) ويدخل. ما يحتاج يمسح مرة ثانية.</li>
+          <li>بالتطبيق يشوف: <b>حضور اليوم</b>، <b>دردشة الفروع</b> (كتابة وصوت وصور)، و<b>بصماته وخصوماته</b> لهذا الشهر.</li>
+          <li>اللي يترك العمل: من <b>الموظفين ← 📱 التطبيق ← منع</b>، يطلع من التطبيق فوراً.</li>
+        </ol>
+        <div class="row" style="flex-wrap:wrap">
+          <button class="btn ghost sm" id="stCopy">📋 نسخ رابط الدخول</button>
+          <button class="btn ghost sm" id="stOpen">🌐 فتح التطبيق بالمتصفح</button>
+          <button class="btn ghost sm" id="stNew">🔁 تغيير رمز الدخول</button>
+        </div>
+        <p style="color:var(--muted);font-size:12.5px">📲 أندرويد: <span dir="ltr">IBRA-Attendance-Staff.apk</span> — ايفون: <span dir="ltr">IBRA-Attendance-Staff.ipa</span> (تتوقع بالجهاز). أو يستخدم <b>الرابط</b> مباشرة ويضيفه للشاشة الرئيسية بدون تنصيب.</p>
+        <p style="color:var(--warn);font-size:12.5px">⚠️ رمز الدخول ② خاص بموظفينك — اللي يعرفه ويعرف كود موظف يكدر يدخل باسمه. إذا انتشر، اضغط <b>تغيير رمز الدخول</b> (اللي داخلين يبقون داخلين).</p>
+      </div></div>`;
+    api.makeQR(STAFF_URL).then(u => { if ($('stQR1')) $('stQR1').src = u; });
+    api.makeQR(loginUrl).then(u => { if ($('stQR2')) $('stQR2').src = u; });
+    $('stCopy').onclick = async () => { await api.copy(loginUrl); toast('تم نسخ رابط الدخول'); };
+    $('stOpen').onclick = () => api.openExternal(loginUrl);
+    $('stNew').onclick = async () => {
+      if (!(await popup({ icon: '🔁', title: 'تغيير رمز الدخول', text: 'الرمز القديم يبطل للدخول الجديد. الموظفين الداخلين حالياً يبقون داخلين.', kind: 'warn', buttons: [{ label: 'تغيير', value: true }, { label: 'إلغاء', value: false, cls: 'ghost' }] }))) return;
+      Sync.delJoin(join); put('settings', Object.assign({}, S(), { staffJoin: '' })); audit('تطبيق الموظفين', 'تغيير رمز الدخول'); renderStaffBox(c);
+    };
+  }
   async function renderSettings() {
     const s = S(), c = App.db.local.cloud || {}, info = await api.info();
     $('setView').innerHTML = `
@@ -724,6 +798,10 @@
           : `<div class="guide"><div>🔒 تطبيق المدير يقرأ السجل من السحابة، فلازم <b>تربط البرنامج بالسحابة أولاً</b> (القسم أعلاه). بعد الربط يطلع هنا رمز QR تمسحه بالايفون ويرتبط مباشرة.</div></div>`}
         </div>
 
+        <div class="card" style="grid-column:1/-1"><h3>👥 تطبيق الموظفين (دردشة + سجل البصمات لكل موظف)</h3>
+          <div id="staffBox"><div style="color:var(--muted)">جاري الفحص…</div></div>
+        </div>
+
         <div class="card" style="grid-column:1/-1"><h3>النسخ الاحتياطي</h3>
           <p style="color:var(--muted);margin-top:0">النسخة تشمل كلشي: الموظفين ووجوههم، البصمات، الإعدادات، كلمة مرور الأدمن، وربط السحابة واسم الفرع. تكدر تنقلها لحاسبة ثانية وتسترجعها. البرنامج ياخذ نسخة تلقائية كل يوم (آخر 30 يوم) داخل مجلد البيانات.<br>⚠️ الملف بيه مفتاح الربط — لا تنشره.</p>
           <div class="row"><button class="btn ghost" id="bExp">⬇ حفظ نسخة احتياطية</button><button class="btn ghost" id="bImp">⬆ استرجاع نسخة</button></div></div>
@@ -801,6 +879,7 @@
       api.makeQR(code).then(u => { if ($('mgrQR')) $('mgrQR').src = u; });
       q('mgrCopy').onclick = async () => { await api.copy(code); toast('تم نسخ كود الربط'); };
     }
+    renderStaffBox(c);
     q('cOff').onclick = async () => {
       if (!(await popup({ icon: '⚠️', title: 'إلغاء الربط', text: 'البرنامج يرجع يشتغل أوفلاين على هذي الحاسبة بس، وتطبيق المدير يوقف يوصله جديد. البيانات تبقى محفوظة.', kind: 'warn', buttons: [{ label: 'إلغاء الربط', value: true, cls: 'danger' }, { label: 'رجوع', value: false, cls: 'ghost' }] }))) return;
       App.db.local.cloud = {}; App.save(); renderSync(); renderSettings(); Sync.run(); };

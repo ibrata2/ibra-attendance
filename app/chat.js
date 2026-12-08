@@ -57,11 +57,12 @@
       const dn = dayName(m.ts); if (dn !== lastDay) { lastDay = dn; html += `<div class="day-sep">${dn}</div>`; }
       const me = m.dev === C.me();
       html += `<div class="msg ${me ? 'me' : ''}" data-id="${m.id}"><div class="from">${me ? 'أنا' : '📍 ' + esc(m.from)}</div>
-        ${m.kind === 'voice' ? `<div class="voice"><button data-play="${m.id}">${playing && playing.id === m.id ? '⏸' : '▶'}</button><div class="bar"><i id="vb_${m.id}"></i></div><span>${fmtDur(m.dur)}</span></div>` : `<div class="txt">${esc(m.text)}</div>`}
+        ${m.kind === 'image' ? `<img class="chat-img" data-img="${m.id}" src="${m.image}">${m.text ? `<div class="txt">${esc(m.text)}</div>` : ''}` : m.kind === 'voice' ? `<div class="voice"><button data-play="${m.id}">${playing && playing.id === m.id ? '⏸' : '▶'}</button><div class="bar"><i id="vb_${m.id}"></i></div><span>${fmtDur(m.dur)}</span></div>` : `<div class="txt">${esc(m.text)}</div>`}
         <div class="tm">${L.timeText(m.ts)}</div></div>`;
     }
     list.innerHTML = html || '<div class="day-sep" style="margin:auto">ما كو رسائل — اكتب أو اضغط 🎤 مطولاً وتكلم</div>';
     list.querySelectorAll('[data-play]').forEach(b => b.onclick = () => togglePlay(b.dataset.play));
+    list.querySelectorAll('[data-img]').forEach(im => { im.onload = () => { if (atBottom) list.scrollTop = list.scrollHeight; }; im.onclick = () => { const o = document.createElement('div'); o.className = 'overlay'; o.innerHTML = `<img src="${im.src}" style="max-width:92vw;max-height:90vh;border-radius:14px">`; o.onclick = () => o.remove(); document.body.appendChild(o); }; });
     if (atBottom || lastCount !== ms.length) list.scrollTop = list.scrollHeight;
     // رسائل جديدة من حاسبات ثانية
     if (lastCount >= 0 && ms.length > lastCount) {
@@ -101,6 +102,18 @@
     App.db.chat[rec.id] = rec; heard.add(rec.id);
     Sync.markDirty('chat', rec.id); App.saveSoon();
     renderChat(); setTimeout(() => Sync.run(), 150);
+  }
+  // تصغير الصورة قبل الإرسال (حتى ما تثقل السحابة)
+  function shrinkImage(file, max = 1280) {
+    return new Promise((res, rej) => {
+      const url = URL.createObjectURL(file), im = new Image();
+      im.onload = () => { const k = Math.min(1, max / Math.max(im.width, im.height)); const c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url); let q = 0.8, d = c.toDataURL('image/jpeg', q); while (d.length > 600000 && q > 0.4) { q -= 0.1; d = c.toDataURL('image/jpeg', q); } res(d); };
+      im.onerror = () => rej(new Error('الملف مو صورة')); im.src = url;
+    });
+  }
+  async function sendImage(file) {
+    try { const d = await shrinkImage(file); const cap = $('chatInput').value.trim(); send({ kind: 'image', image: d, text: cap.slice(0, 1000) }); $('chatInput').value = ''; }
+    catch (e) { App.toast('❌ ' + e.message); }
   }
   function sendText() {
     const inp = $('chatInput'), t = inp.value.trim(); if (!t) return;
@@ -193,6 +206,9 @@
     pruneLocal();
     for (const m of messages()) heard.add(m.id);
     $('chatSend').onclick = sendText;
+    $('imgBtn').onclick = () => $('imgFile').click();
+    $('imgFile').onchange = () => { const f = $('imgFile').files[0]; if (f) sendImage(f); $('imgFile').value = ''; };
+    $('chatInput').addEventListener('paste', (e) => { const it = [...(e.clipboardData || {}).items || []].find(x => x.type && x.type.startsWith('image/')); if (it) { e.preventDefault(); sendImage(it.getAsFile()); } });
     $('chatInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); sendText(); } e.stopPropagation(); });
     $('chatAuto').onclick = () => { App.db.local.chatAutoplay = !autoOn(); App.saveSoon(); renderAutoBtn(); if (!autoOn()) { queue.length = 0; } };
     const b = $('pttBtn');
