@@ -13,8 +13,7 @@ if plat == 'android':
         for name in ['ic_launcher.png', 'ic_launcher_round.png', 'ic_launcher_foreground.png']:
             f = f'android/app/src/main/res/mipmap-{d}/{name}'
             if os.path.exists(f):
-                size = int(px * 2.25) if 'foreground' in name else px
-                subprocess.run(['convert', 'resources/icon-1024.png', '-resize', f'{size}x{size}', f], check=True)
+                shutil.copy(f'resources/android/{d}-fg.png' if 'foreground' in name else f'resources/android/{d}.png', f)
     # الأيقونة التكيفية: خلفية سودة
     for f in glob.glob('android/app/src/main/res/values/ic_launcher_background.xml'):
         open(f, 'w').write('<?xml version="1.0" encoding="utf-8"?>\n<resources><color name="ic_launcher_background">#0B0B0D</color></resources>\n')
