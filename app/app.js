@@ -10,7 +10,7 @@
     db: null,
     save: () => api.saveDB(App.db),
     saveSoon: debounce(() => api.saveDB(App.db), 400),
-    renderSync, onRemoteChange: () => { refreshActive(); updateBadge(); Board.renderPresence(); Board.renderChat(); }, toast: (t) => toast(t)
+    renderSync, onRemoteChange: () => { renderStaffQr(); refreshActive(); updateBadge(); Board.renderPresence(); Board.renderChat(); }, toast: (t) => toast(t)
   };
   const S = () => App.db.settings.main;
   const ctx = () => ({ settings: S(), punches: App.db.punches, days: App.db.days });
@@ -659,6 +659,22 @@
   ];
   const STAFF_URL = 'https://ibrata2.github.io/ibra-attendance/';
   const STAFF_DL = 'https://github.com/ibrata2/ibra-attendance/releases/latest/download/';
+  // رمز رابط تطبيق الموظفين بالواجهة الرئيسية (يظهر بعد ما الإدارة تفعّل التطبيق من الإعدادات)
+  let staffQrUrl = '';
+  function renderStaffQr() {
+    const card = $('staffQrCard'); if (!card) return;
+    const on = !!(S().staffJoin && Sync.linked && Sync.linked());
+    card.classList.toggle('hidden', !on);
+    if (!on || staffQrUrl) return;
+    api.makeQR(STAFF_URL).then(u => { staffQrUrl = u; $('staffQrImg').src = u; });
+  }
+  function showStaffQrBig() {
+    popup({ icon: '📱', title: 'تطبيق الموظفين', sound: false,
+      text: `<img class="qr-big" src="${staffQrUrl}" alt="">`,
+      sub: 'امسح الرمز بكاميرا الموبايل ← يفتح صفحة التطبيق (أندرويد / ايفون / أو استخدمه من المتصفح مباشرة). تسجيل الدخول يكون برمز الدخول من الإدارة + كود الموظف.',
+      buttons: [{ label: 'تمام', value: true }] });
+  }
+
   async function renderStaffBox(c) {
     const box = $('staffBox'); if (!box) return;
     if (!c.url) { box.innerHTML = `<div class="guide"><div>🔒 تطبيق الموظفين يشتغل عن طريق السحابة، فلازم <b>تربط البرنامج بالسحابة أولاً</b> (القسم أعلاه).</div></div>`; return; }
@@ -675,7 +691,7 @@
     let join = S0.staffJoin;
     if (!join) {
       join = 'J' + Array.from(crypto.getRandomValues(new Uint8Array(12)), b => (b % 36).toString(36)).join('');
-      try { await Sync.putJoin(join); put('settings', Object.assign({}, S(), { staffJoin: join })); } catch (e) { box.innerHTML = '❌ ' + esc(e.message); return; }
+      try { await Sync.putJoin(join); put('settings', Object.assign({}, S(), { staffJoin: join })); renderStaffQr(); } catch (e) { box.innerHTML = '❌ ' + esc(e.message); return; }
     } else { Sync.putJoin(join).catch(() => {}); }
     const loginUrl = STAFF_URL + '#j=' + encodeURIComponent(join) + '&u=' + encodeURIComponent(c.url) + '&k=' + encodeURIComponent(c.key);
     box.innerHTML = `<div class="mgr-link">
@@ -1105,6 +1121,7 @@
     if (!App.db.local.deviceName) { App.db.local.deviceName = 'حاسبة'; App.saveSoon(); }
     App.popup = popup;
     Board.init();
+    $('staffQrCard').onclick = showStaffQrBig; renderStaffQr();
     Face.init().catch(() => {});  // تحميل مسبق لنموذج الوجه
     Sync.run(true);
     setInterval(() => Sync.run(), 60000);

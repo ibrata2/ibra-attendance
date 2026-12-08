@@ -53,10 +53,16 @@
       </div>
 
       <div class="side-col">
-        <div class="clock-card small">
-          <div id="bigClock" class="big-clock">--:--</div>
-          <div id="bigDate" class="big-date"></div>
-          <div id="clockWarn" class="clock-warn hidden">⚠️ وقت الحاسبة غير مؤكد — اتصل بالإنترنت لضبط الوقت</div>
+        <div class="clock-card small with-qr">
+          <div class="clock-main">
+            <div id="bigClock" class="big-clock">--:--</div>
+            <div id="bigDate" class="big-date"></div>
+            <div id="clockWarn" class="clock-warn hidden">⚠️ وقت الحاسبة غير مؤكد — اتصل بالإنترنت لضبط الوقت</div>
+          </div>
+          <div class="staff-qr hidden" id="staffQrCard" title="تطبيق الموظفين — اضغط لتكبير الرمز">
+            <img id="staffQrImg" alt="">
+            <small>📱 تطبيق الموظفين</small>
+          </div>
         </div>
         <div class="code-card">
           <label for="codeInput">أدخل الكود الخاص بك</label>

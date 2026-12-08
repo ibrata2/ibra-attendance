@@ -1,6 +1,6 @@
 {
   "name": "ibra-attendance",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "بصمة IBRA - حضور وانصراف الموظفين ببصمة الوجه",
   "main": "main.bundle.js",
   "scripts": {
