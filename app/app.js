@@ -663,7 +663,7 @@
   let staffQrUrl = '';
   function renderStaffQr() {
     const card = $('staffQrCard'); if (!card) return;
-    const on = !!(S().staffJoin && Sync.linked && Sync.linked());
+    const on = !!(Sync.linked && Sync.linked());
     card.classList.toggle('hidden', !on);
     if (!on || staffQrUrl) return;
     api.makeQR(STAFF_URL).then(u => { staffQrUrl = u; $('staffQrImg').src = u; });
@@ -680,11 +680,30 @@
     if (!c.url) { box.innerHTML = `<div class="guide"><div>🔒 تطبيق الموظفين يشتغل عن طريق السحابة، فلازم <b>تربط البرنامج بالسحابة أولاً</b> (القسم أعلاه).</div></div>`; return; }
     const v = await Sync.sqlVersion();
     if (v < 2) {
-      box.innerHTML = `<div class="guide"><div>🛡️ <b>يحتاج تحديث كود SQL مرة وحدة.</b> التحديث يحمي بيانات المحل: الموظف بالتطبيق يشوف الدردشة وبصماته بس، وما يشوف الرواتب ولا يكدر يعدّل أي شي.</div>
-        <div>⚠️ <b>قبل التحديث:</b> حدّث برنامج البصمة بكل الحاسبات المربوطة لهذا الإصدار أو أحدث، وحدّث تطبيق المدير بالايفون، لأن النسخ القديمة توقف مزامنتها بعد التحديث.</div>
-        <div>الخطوات: اضغط <b>📋 نسخ كود الإعداد (SQL)</b> بالقسم أعلاه ← بموقع Supabase افتح <b>SQL Editor</b> والصق واضغط <b>Run</b> ← ارجع هنا واضغط <b>فحص</b>.</div></div>
-        <button class="btn" id="stCheck">🔄 فحص</button>`;
-      $('stCheck').onclick = () => renderStaffBox(c);
+      const ref = (c.url.match(/https:\/\/([a-z0-9]+)\.supabase\.co/i) || [])[1];
+      const sqlPage = ref ? `https://supabase.com/dashboard/project/${ref}/sql/new` : 'https://supabase.com/dashboard';
+      box.innerHTML = `<div class="mgr-link">
+        <div class="qrbox"><img id="stQR1" alt=""><small><b>① رابط التطبيق</b> — للتحميل أو الفتح</small></div>
+        <div class="qrbox"><div class="qr-wait">🔒<br>رمز الدخول ②<br><small>يطلع بعد تحديث SQL</small></div><small><b>② رمز الدخول</b></small></div>
+        <div style="flex:1;min-width:260px" class="guide">
+          <div>🛡️ <b>حتى يطلع رمز الدخول ② لازم تحديث كود SQL مرة وحدة</b> بموقع Supabase. التحديث يحمي بيانات المحل: الموظف يشوف الدردشة وبصماته بس، وما يشوف الرواتب ولا يكدر يعدّل.</div>
+          <div>⚠️ <b>قبلها:</b> حدّث برنامج البصمة بكل الحاسبات المربوطة لـ 1.4.1 أو أحدث، وحدّث تطبيق المدير بالايفون (1.1.0)، لأن النسخ القديمة توقف مزامنتها.</div>
+          <ol class="steps">
+            <li>اضغط <b>📋 نسخ كود SQL</b>.</li>
+            <li>اضغط <b>🌐 فتح Supabase</b> (سجّل دخول بحساب السحابة) ← يفتح <b>SQL Editor</b>.</li>
+            <li>الصق الكود (Ctrl+V) واضغط <b>Run</b> ← لازم يطلع <b>Success</b>.</li>
+            <li>ارجع هنا واضغط <b>🔄 فحص</b> ← يطلع رمز الدخول ②.</li>
+          </ol>
+          <div class="row" style="flex-wrap:wrap">
+            <button class="btn" id="stSql">📋 نسخ كود SQL</button>
+            <button class="btn ghost" id="stSupa">🌐 فتح Supabase</button>
+            <button class="btn ghost" id="stCheck">🔄 فحص</button>
+          </div>
+        </div></div>`;
+      api.makeQR(STAFF_URL).then(u => { if ($('stQR1')) $('stQR1').src = u; });
+      $('stSql').onclick = async () => { await api.copy(Sync.SQL); toast('✅ تم نسخ كود SQL — الصقه بـ SQL Editor واضغط Run'); };
+      $('stSupa').onclick = () => api.openExternal(sqlPage);
+      $('stCheck').onclick = async () => { await renderStaffBox(c); if ((await Sync.sqlVersion()) < 2) toast('بعده ما تحدّث — تأكد إنك ضغطت Run وطلع Success'); };
       return;
     }
     const S0 = S();
@@ -1085,6 +1104,7 @@
     if (n) { api.notify('بصمة IBRA', `تم تسجيل انصراف تلقائي لـ ${n} ${n === 1 ? 'موظف' : 'حالات'} نسوا البصمة — بانتظار مراجعة الإدارة`, 'auto'); updateBadge(); }
   }
   function tick() {
+    renderStaffQr();
     autoClose();
     const suspect = Sync.checkClock();
     $('clockWarn').classList.toggle('hidden', !(suspect && !Sync.hasTimeBase()));
